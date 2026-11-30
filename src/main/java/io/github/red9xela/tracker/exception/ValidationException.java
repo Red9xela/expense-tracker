@@ -1,4 +1,4 @@
-package com.example.tracker.exception;
+package io.github.red9xela.tracker.exception;
 
 public class ValidationException extends RuntimeException {
 

@@ -1,4 +1,4 @@
-package com.example.tracker.model;
+package io.github.red9xela.tracker.model;
 
 public enum TransactionType {
     INCOME("Доход"),

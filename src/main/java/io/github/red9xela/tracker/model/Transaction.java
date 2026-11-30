@@ -1,4 +1,4 @@
-package com.example.tracker.model;
+package io.github.red9xela.tracker.model;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
