@@ -1,0 +1,25 @@
+### Maven ###
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+### Java ###
+*.class
+*.log
+hs_err_pid*.log
+
+### Environment / Secrets ###
+.env
+.env.*
+
+### IntelliJ IDEA ###
+.idea/
+*.iml
+*.iws
+*.ipr
+
+### VS Code / OS ###
+.vscode/
+.DS_Store
+
+### Local assistant files ###
+skills/
