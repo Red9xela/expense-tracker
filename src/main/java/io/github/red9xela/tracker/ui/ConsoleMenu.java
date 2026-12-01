@@ -66,6 +66,8 @@ public class ConsoleMenu {
                 System.out.println("Ошибка: " + e.getMessage());
             } catch (DataAccessException e) {
                 System.err.println("Ошибка базы данных: " + e.getMessage());
+            } catch (RuntimeException e) {
+                System.err.println("Непредвиденная ошибка: " + e.getMessage());
             }
         }
     }
@@ -150,7 +152,7 @@ public class ConsoleMenu {
 
     private void handleDeleteTransaction() {
         System.out.print("Введите ID операции для удаления: ");
-        Long id = parsePositiveLong(scanner.nextLine());
+        Long id = parseId(scanner.nextLine());
         transactionService.deleteTransaction(id);
         System.out.println("Операция с id=" + id + " удалена.");
     }
@@ -227,6 +229,9 @@ public class ConsoleMenu {
             if (amount.compareTo(BigDecimal.ZERO) <= 0) {
                 throw new ValidationException("Сумма операции должна быть больше нуля");
             }
+            if (amount.stripTrailingZeros().scale() > 2) {
+                throw new ValidationException("Сумма не может содержать больше двух знаков после запятой");
+            }
             return amount;
         } catch (NumberFormatException e) {
             throw new ValidationException("Неверный формат суммы. Пример: 250.50");
@@ -260,7 +265,7 @@ public class ConsoleMenu {
         }
     }
 
-    private Long parsePositiveLong(String raw) {
+    private Long parseId(String raw) {
         String trimmed = raw.trim();
         if (trimmed.isEmpty()) {
             throw new ValidationException("ID не может быть пустым");

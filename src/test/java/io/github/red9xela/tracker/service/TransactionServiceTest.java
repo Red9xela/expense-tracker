@@ -85,6 +85,30 @@ class TransactionServiceTest {
     }
 
     @Test
+    void addTransaction_shouldThrowValidationException_whenAmountHasMoreThanTwoDecimalPlaces() {
+        service.addCategory("Еда");
+        LocalDate date = LocalDate.of(2026, 11, 20);
+
+        assertThrows(ValidationException.class, () ->
+                service.addTransaction(TransactionType.EXPENSE, new BigDecimal("10.555"), "Еда", date, null));
+    }
+
+    @Test
+    void addTransaction_shouldNormalizeAmountScaleToTwoDecimalPlaces() {
+        service.addCategory("Еда");
+
+        Transaction saved = service.addTransaction(
+                TransactionType.EXPENSE,
+                new BigDecimal("10.500"),
+                "Еда",
+                LocalDate.of(2026, 11, 20),
+                null
+        );
+
+        assertEquals(new BigDecimal("10.50"), saved.amount());
+    }
+
+    @Test
     void addTransaction_shouldThrowValidationException_whenCategoryIsBlank() {
         LocalDate date = LocalDate.of(2026, 11, 20);
 
@@ -120,6 +144,25 @@ class TransactionServiceTest {
         );
 
         assertEquals(List.of(target), result);
+    }
+
+    @Test
+    void findTransactions_shouldIncludeBoundaryDates() {
+        service.addCategory("Еда");
+
+        Transaction onStart = service.addTransaction(TransactionType.EXPENSE, new BigDecimal("100"), "Еда", LocalDate.of(2026, 11, 10), null);
+        Transaction onEnd = service.addTransaction(TransactionType.EXPENSE, new BigDecimal("200"), "Еда", LocalDate.of(2026, 11, 20), null);
+        service.addTransaction(TransactionType.EXPENSE, new BigDecimal("300"), "Еда", LocalDate.of(2026, 11, 9), null);
+        service.addTransaction(TransactionType.EXPENSE, new BigDecimal("400"), "Еда", LocalDate.of(2026, 11, 21), null);
+
+        List<Transaction> result = service.findTransactions(
+                LocalDate.of(2026, 11, 10),
+                LocalDate.of(2026, 11, 20),
+                null,
+                null
+        );
+
+        assertEquals(List.of(onEnd, onStart), result);
     }
 
     @Test

@@ -13,6 +13,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -34,6 +35,9 @@ public class JdbcTransactionRepository implements TransactionRepository {
 
     private static final String FIND_BY_ID_SQL = SELECT_BASE + " WHERE t.id = ?";
     private static final String FIND_ALL_SQL = SELECT_BASE + " ORDER BY t.tx_date DESC, t.id DESC";
+    private static final String FIND_BETWEEN_SQL = SELECT_BASE + " WHERE t.tx_date BETWEEN ? AND ? ORDER BY t.tx_date DESC, t.id DESC";
+    private static final String FIND_FROM_SQL = SELECT_BASE + " WHERE t.tx_date >= ? ORDER BY t.tx_date DESC, t.id DESC";
+    private static final String FIND_TO_SQL = SELECT_BASE + " WHERE t.tx_date <= ? ORDER BY t.tx_date DESC, t.id DESC";
     private static final String DELETE_BY_ID_SQL = "DELETE FROM transactions WHERE id = ?";
 
     private final DatabaseConfig databaseConfig;
@@ -95,18 +99,24 @@ public class JdbcTransactionRepository implements TransactionRepository {
 
     @Override
     public List<Transaction> findAll() {
-        List<Transaction> transactions = new ArrayList<>();
-        try (Connection conn = databaseConfig.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(FIND_ALL_SQL);
-             ResultSet rs = stmt.executeQuery()) {
+        return queryTransactions(FIND_ALL_SQL, stmt -> {});
+    }
 
-            while (rs.next()) {
-                transactions.add(mapRow(rs));
-            }
-            return List.copyOf(transactions);
-        } catch (SQLException e) {
-            throw new DataAccessException("Ошибка при получении списка операций", e);
+    @Override
+    public List<Transaction> findBetween(LocalDate from, LocalDate to) {
+        if (from != null && to != null) {
+            return queryTransactions(FIND_BETWEEN_SQL, stmt -> {
+                stmt.setDate(1, Date.valueOf(from));
+                stmt.setDate(2, Date.valueOf(to));
+            });
         }
+        if (from != null) {
+            return queryTransactions(FIND_FROM_SQL, stmt -> stmt.setDate(1, Date.valueOf(from)));
+        }
+        if (to != null) {
+            return queryTransactions(FIND_TO_SQL, stmt -> stmt.setDate(1, Date.valueOf(to)));
+        }
+        return findAll();
     }
 
     @Override
@@ -124,6 +134,23 @@ public class JdbcTransactionRepository implements TransactionRepository {
         }
     }
 
+    private List<Transaction> queryTransactions(String sql, StatementBinder binder) {
+        List<Transaction> transactions = new ArrayList<>();
+        try (Connection conn = databaseConfig.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+            binder.bind(stmt);
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    transactions.add(mapRow(rs));
+                }
+            }
+            return List.copyOf(transactions);
+        } catch (SQLException e) {
+            throw new DataAccessException("Ошибка при получении списка операций", e);
+        }
+    }
+
     private Transaction mapRow(ResultSet rs) throws SQLException {
         Category category = new Category(
                 rs.getLong("category_id"),
@@ -137,5 +164,10 @@ public class JdbcTransactionRepository implements TransactionRepository {
                 rs.getDate("tx_date").toLocalDate(),
                 rs.getString("description")
         );
+    }
+
+    @FunctionalInterface
+    private interface StatementBinder {
+        void bind(PreparedStatement stmt) throws SQLException;
     }
 }
