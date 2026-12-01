@@ -42,9 +42,13 @@ public class ReportService {
             throw new ValidationException("Месяц не может быть пустым");
         }
 
-        Map<String, BigDecimal> totalsByCategory = transactionRepository.findAll().stream()
+        List<Transaction> monthlyTransactions = transactionRepository.findBetween(
+                month.atDay(1),
+                month.atEndOfMonth()
+        );
+
+        Map<String, BigDecimal> totalsByCategory = monthlyTransactions.stream()
                 .filter(tx -> tx.type() == TransactionType.EXPENSE)
-                .filter(tx -> YearMonth.from(tx.date()).equals(month))
                 .collect(Collectors.groupingBy(
                         tx -> tx.category().name(),
                         Collectors.reducing(BigDecimal.ZERO, Transaction::amount, BigDecimal::add)
@@ -68,10 +72,12 @@ public class ReportService {
             throw new ValidationException("Начальная дата не может быть позже конечной");
         }
 
-        return transactionRepository.findAll().stream()
+        List<Transaction> transactions = (from == null && to == null)
+                ? transactionRepository.findAll()
+                : transactionRepository.findBetween(from, to);
+
+        return transactions.stream()
                 .filter(tx -> tx.type() == TransactionType.EXPENSE)
-                .filter(tx -> from == null || !tx.date().isBefore(from))
-                .filter(tx -> to == null || !tx.date().isAfter(to))
                 .sorted(Comparator.comparing(Transaction::amount).reversed()
                         .thenComparing(Transaction::date, Comparator.reverseOrder()))
                 .limit(TOP_EXPENSES_LIMIT)

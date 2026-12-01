@@ -9,6 +9,7 @@ import io.github.red9xela.tracker.repository.CategoryRepository;
 import io.github.red9xela.tracker.repository.TransactionRepository;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
@@ -55,6 +56,9 @@ public class TransactionService {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new ValidationException("Сумма операции должна быть больше нуля");
         }
+        if (amount.stripTrailingZeros().scale() > 2) {
+            throw new ValidationException("Сумма не может содержать больше двух знаков после запятой");
+        }
         if (categoryName == null || categoryName.isBlank()) {
             throw new ValidationException("Категория не может быть пустой");
         }
@@ -69,8 +73,9 @@ public class TransactionService {
         String normalizedDescription = (description == null || description.isBlank())
                 ? null
                 : description.trim();
+        BigDecimal normalizedAmount = amount.setScale(2, RoundingMode.UNNECESSARY);
 
-        Transaction transaction = new Transaction(type, amount, category, date, normalizedDescription);
+        Transaction transaction = new Transaction(type, normalizedAmount, category, date, normalizedDescription);
         return transactionRepository.save(transaction);
     }
 
@@ -92,10 +97,11 @@ public class TransactionService {
         }
 
         Long filterCategoryId = filterCategory != null ? filterCategory.id() : null;
+        List<Transaction> transactions = (from == null && to == null)
+                ? transactionRepository.findAll()
+                : transactionRepository.findBetween(from, to);
 
-        return transactionRepository.findAll().stream()
-                .filter(tx -> from == null || !tx.date().isBefore(from))
-                .filter(tx -> to == null || !tx.date().isAfter(to))
+        return transactions.stream()
                 .filter(tx -> filterCategoryId == null || tx.category().id().equals(filterCategoryId))
                 .filter(tx -> type == null || tx.type() == type)
                 .sorted(Comparator.comparing(Transaction::date)

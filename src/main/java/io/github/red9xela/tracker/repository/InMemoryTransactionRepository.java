@@ -2,6 +2,7 @@ package io.github.red9xela.tracker.repository;
 
 import io.github.red9xela.tracker.model.Transaction;
 
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,14 @@ public class InMemoryTransactionRepository implements TransactionRepository {
     @Override
     public List<Transaction> findAll() {
         return List.copyOf(storage.values());
+    }
+
+    @Override
+    public List<Transaction> findBetween(LocalDate from, LocalDate to) {
+        return storage.values().stream()
+                .filter(tx -> from == null || !tx.date().isBefore(from))
+                .filter(tx -> to == null || !tx.date().isAfter(to))
+                .toList();
     }
 
     @Override
