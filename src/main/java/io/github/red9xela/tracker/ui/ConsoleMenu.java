@@ -6,12 +6,15 @@ import io.github.red9xela.tracker.exception.ValidationException;
 import io.github.red9xela.tracker.model.Category;
 import io.github.red9xela.tracker.model.Transaction;
 import io.github.red9xela.tracker.model.TransactionType;
+import io.github.red9xela.tracker.service.ReportService;
 import io.github.red9xela.tracker.service.TransactionService;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Scanner;
 import java.util.stream.Collectors;
@@ -19,14 +22,20 @@ import java.util.stream.Collectors;
 public class ConsoleMenu {
 
     private final TransactionService transactionService;
+    private final ReportService reportService;
     private final Scanner scanner;
 
-    public ConsoleMenu(TransactionService transactionService) {
-        this(transactionService, new Scanner(System.in));
+    public ConsoleMenu(TransactionService transactionService, ReportService reportService) {
+        this(transactionService, reportService, new Scanner(System.in));
     }
 
-    public ConsoleMenu(TransactionService transactionService, Scanner scanner) {
+    public ConsoleMenu(
+            TransactionService transactionService,
+            ReportService reportService,
+            Scanner scanner
+    ) {
         this.transactionService = Objects.requireNonNull(transactionService, "transactionService must not be null");
+        this.reportService = Objects.requireNonNull(reportService, "reportService must not be null");
         this.scanner = Objects.requireNonNull(scanner, "scanner must not be null");
     }
 
@@ -44,7 +53,9 @@ public class ConsoleMenu {
                     case "2" -> handleAddTransaction();
                     case "3" -> handleShowTransactions();
                     case "4" -> handleDeleteTransaction();
-                    case "5", "6", "7" -> System.out.println("Отчёты будут добавлены на Этапе 5.");
+                    case "5" -> handleTotalBalance();
+                    case "6" -> handleExpensesByCategory();
+                    case "7" -> handleTop5Expenses();
                     case "8" -> {
                         System.out.println("До свидания!");
                         running = false;
@@ -133,14 +144,7 @@ public class ConsoleMenu {
 
         System.out.println("Найденные операции:");
         for (Transaction tx : transactions) {
-            String desc = tx.description() != null ? tx.description() : "—";
-            System.out.printf("#%d | %s | %s | %s | %s | %s%n",
-                    tx.id(),
-                    tx.date(),
-                    tx.type().getDisplayName(),
-                    tx.category().name(),
-                    tx.amount().toPlainString(),
-                    desc);
+            System.out.println(formatTransaction(tx));
         }
     }
 
@@ -149,6 +153,56 @@ public class ConsoleMenu {
         Long id = parsePositiveLong(scanner.nextLine());
         transactionService.deleteTransaction(id);
         System.out.println("Операция с id=" + id + " удалена.");
+    }
+
+    private void handleTotalBalance() {
+        BigDecimal balance = reportService.getTotalBalance();
+        System.out.println("Итоговый баланс: " + balance.toPlainString());
+    }
+
+    private void handleExpensesByCategory() {
+        System.out.print("Введите месяц (ГГГГ-ММ, Enter — текущий): ");
+        YearMonth month = parseYearMonth(scanner.nextLine());
+
+        Map<String, BigDecimal> expenses = reportService.getExpensesByCategory(month);
+        if (expenses.isEmpty()) {
+            System.out.println("Расходов за " + month + " не найдено.");
+            return;
+        }
+
+        System.out.println("Расходы по категориям за " + month + ":");
+        expenses.forEach((category, total) ->
+                System.out.printf("- %s: %s%n", category, total.toPlainString()));
+    }
+
+    private void handleTop5Expenses() {
+        System.out.print("Дата с (ГГГГ-ММ-ДД, Enter — без ограничения): ");
+        LocalDate from = parseDate(scanner.nextLine(), true);
+
+        System.out.print("Дата по (ГГГГ-ММ-ДД, Enter — без ограничения): ");
+        LocalDate to = parseDate(scanner.nextLine(), true);
+
+        List<Transaction> top5 = reportService.getTop5Expenses(from, to);
+        if (top5.isEmpty()) {
+            System.out.println("Расходы за указанный период не найдены.");
+            return;
+        }
+
+        System.out.println("Топ-" + top5.size() + " самых крупных расходов:");
+        for (int i = 0; i < top5.size(); i++) {
+            System.out.printf("%d. %s%n", i + 1, formatTransaction(top5.get(i)));
+        }
+    }
+
+    private String formatTransaction(Transaction tx) {
+        String desc = tx.description() != null ? tx.description() : "—";
+        return String.format("#%d | %s | %s | %s | %s | %s",
+                tx.id(),
+                tx.date(),
+                tx.type().getDisplayName(),
+                tx.category().name(),
+                tx.amount().toPlainString(),
+                desc);
     }
 
     private TransactionType parseTransactionType(String raw, boolean allowBlank) {
@@ -191,6 +245,18 @@ public class ConsoleMenu {
             return LocalDate.parse(trimmed);
         } catch (DateTimeParseException e) {
             throw new ValidationException("Неверный формат даты. Используйте ГГГГ-ММ-ДД, например 2026-11-30");
+        }
+    }
+
+    private YearMonth parseYearMonth(String raw) {
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return YearMonth.now();
+        }
+        try {
+            return YearMonth.parse(trimmed);
+        } catch (DateTimeParseException e) {
+            throw new ValidationException("Неверный формат месяца. Используйте ГГГГ-ММ, например 2026-11");
         }
     }
 
